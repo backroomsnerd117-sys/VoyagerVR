@@ -3,145 +3,324 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Voyager VR</title>
+<title>Voyager VR 0.2.0</title>
 <style>
-body{margin:0;background:black;color:white;font:16px system-ui}
+body{margin:0;background:#000;color:white;font:15px system-ui}
 canvas{display:block}
-#hud{position:fixed;top:15px;left:15px;padding:20px;background:#151522;border-left:6px solid orange;z-index:10;border-radius:10px}
-button{padding:14px;background:#ffb477;border:0;border-radius:20px;font-weight:bold}
+#hud{position:fixed;top:16px;left:16px;background:#111522ee;padding:20px;border-left:8px solid #ffb477;border-radius:12px}
+button{background:#ffb477;border:0;border-radius:20px;padding:14px;font-weight:bold}
 </style>
 </head>
 <body>
 <div id="hud">
 <h2>USS VOYAGER</h2>
-<p>NCC-74656 | VR Prototype</p>
+<p>NCC-74656 | Bridge Overhaul</p>
 <button id="enter">Enter VR</button>
-<button id="warp">Toggle Warp</button>
-<p id="status">Loading...</p>
+<button id="warp">Warp Drive</button>
+<p id="status">Initializing...</p>
 </div>
 <script type="module">
 try{
 const T=await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js');
 const scene=new T.Scene();
+scene.background=new T.Color(0x090b10);
 const camera=new T.PerspectiveCamera(70,innerWidth/innerHeight,.03,100);
 const renderer=new T.WebGLRenderer({antialias:true});
 renderer.setSize(innerWidth,innerHeight);
 renderer.xr.enabled=true;
 renderer.xr.setReferenceSpaceType('local-floor');
 renderer.xr.setFramebufferScaleFactor(.85);
+renderer.outputColorSpace=T.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
+
 const rig=new T.Group();
 scene.add(rig);
 rig.add(camera);
 rig.position.set(0,0,4);
 camera.position.y=1.65;
-scene.add(new T.HemisphereLight(0xffffff,0x555566,2.5));
-const light=new T.DirectionalLight(0xffffff,1.5);
-light.position.set(2,6,3);
+
+scene.add(new T.HemisphereLight(0xe6efff,0x49434d,2.1));
+const light=new T.DirectionalLight(0xffeee0,1.4);
+light.position.set(2,6,1);
 scene.add(light);
-const mat=c=>new T.MeshStandardMaterial({color:c});
-const gray=mat(0x777982),dark=mat(0x30323d),blue=mat(0x354c70),trim=mat(0x99949a);
-const glow=new T.MeshBasicMaterial({color:0xdceaff});
+
+const mat=(c,r=.75,m=.05)=>new T.MeshStandardMaterial({
+color:c,roughness:r,metalness:m
+});
+const silver=mat(0x888b92,.48,.25);
+const wall=mat(0x686b74);
+const dark=mat(0x282c36);
+const black=mat(0x101218);
+const leather=mat(0x454d61,.92);
+const trim=mat(0xb0adb1,.4,.3);
+const glow=new T.MeshBasicMaterial({color:0xe1edff});
+const amber=new T.MeshBasicMaterial({color:0xffa45d});
+
 function box(w,h,d,x,y,z,m,p=scene){
 const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);
 o.position.set(x,y,z);
 p.add(o);
 return o;
 }
-function cylinder(r,h,y,m){
-const o=new T.Mesh(new T.CylinderGeometry(r,r,h,48),m);
-o.position.y=y;
-scene.add(o);
+function cyl(r1,r2,h,x,y,z,m,p=scene){
+const o=new T.Mesh(new T.CylinderGeometry(r1,r2,h,48),m);
+o.position.set(x,y,z);
+p.add(o);
+return o;
 }
-cylinder(8,.2,-.1,mat(0x494354));
-cylinder(8,.2,3.5,dark);
-for(let i=0;i<32;i++){
-const a=i*Math.PI/16;
-const x=Math.sin(a)*7.85,z=Math.cos(a)*7.85;
-box(1.6,3.4,.3,x,1.7,z,gray).rotation.y=a;
-box(1.55,.09,.35,x,2.85,z,glow).rotation.y=a;
-box(1.55,.3,.4,x,.15,z,dark).rotation.y=a;
+function texture(w,h,draw){
+const c=document.createElement('canvas');
+c.width=w;c.height=h;
+draw(c.getContext('2d'),w,h);
+const t=new T.CanvasTexture(c);
+t.colorSpace=T.SRGBColorSpace;
+return t;
 }
-box(8.7,2.45,.4,0,1.95,-6.1,trim);
-box(8.25,2.05,.15,0,1.95,-5.86,mat(0x000000));
+
+const carpetTex=texture(256,256,(g,w,h)=>{
+g.fillStyle='#555564';
+g.fillRect(0,0,w,h);
+for(let i=0;i<22000;i++){
+const v=65+Math.random()*40;
+g.fillStyle=`rgb(${v},${v},${v+12})`;
+g.fillRect(Math.random()*w,Math.random()*h,1,2);
+}
+});
+carpetTex.wrapS=carpetTex.wrapT=T.RepeatWrapping;
+carpetTex.repeat.set(12,12);
+const carpet=new T.MeshStandardMaterial({map:carpetTex,roughness:1});
+
+cyl(7.8,7.8,.2,0,-.1,0,carpet);
+cyl(7.8,7.8,.2,0,3.35,0,dark);
+
+function arcWall(radius,start,end,y,h,m){
+const n=Math.ceil((end-start)*12);
+for(let i=0;i<n;i++){
+const a=start+(end-start)*(i+.5)/n;
+const width=radius*(end-start)/n+.03;
+const o=box(width,h,.22,
+Math.sin(a)*radius,y,Math.cos(a)*radius,m);
+o.rotation.y=a;
+}
+}
+
+arcWall(7.65,0,Math.PI*2,1.6,3.2,wall);
+arcWall(7.48,0,Math.PI*2,.22,.44,dark);
+arcWall(7.46,0,Math.PI*2,2.95,.34,silver);
+arcWall(7.31,0,Math.PI*2,2.76,.075,glow);
+arcWall(7.39,0,Math.PI*2,.48,.045,trim);
+
+for(let i=0;i<16;i++){
+const a=i*Math.PI/8;
+const o=box(.14,2.2,.18,
+Math.sin(a)*7.4,1.6,Math.cos(a)*7.4,silver);
+o.rotation.y=a;
+}
+
+// Recessed overhead lighting
+for(let i=0;i<12;i++){
+const a=i*Math.PI/6;
+const g=new T.Group();
+g.position.set(Math.sin(a)*5.4,3.19,Math.cos(a)*5.4);
+g.rotation.y=a;
+scene.add(g);
+box(2.2,.12,.65,0,0,0,silver,g);
+box(1.9,.035,.42,0,-.075,0,glow,g);
+}
+box(4,.12,2,0,3.18,0,silver);
+box(3.65,.035,1.65,0,3.1,0,glow);
+
+// Raised command platform
+box(5.4,.18,3.2,0,.09,1.5,dark);
+box(5.2,.025,3,0,.19,1.5,carpet);
+box(5.4,.09,.45,0,.045,-.33,silver);
+box(5.4,.035,.035,0,.1,-.55,glow);
+
+// Detailed viewscreen
+box(9.2,2.65,.5,0,1.65,-5.95,silver);
+box(8.75,2.25,.25,0,1.65,-5.64,dark);
+box(8.35,1.95,.12,0,1.65,-5.46,black);
+box(8.8,.08,.12,0,2.82,-5.35,glow);
+box(8.8,.06,.12,0,.48,-5.35,amber);
+
 const stars=[];
-for(let i=0;i<700;i++){
-stars.push((Math.random()-.5)*8.1,.97+Math.random()*1.95,-5.75);
+for(let i=0;i<1000;i++){
+stars.push((Math.random()-.5)*8.2,
+.72+Math.random()*1.86,-5.37);
 }
 const sg=new T.BufferGeometry();
 sg.setAttribute('position',new T.Float32BufferAttribute(stars,3));
-scene.add(new T.Points(sg,new T.PointsMaterial({color:0xffffff,size:.025})));
-function panelTexture(label){
-const c=document.createElement('canvas');
-c.width=512;c.height=256;
-const g=c.getContext('2d');
-g.fillStyle='#080d18';
-g.fillRect(0,0,512,256);
-g.fillStyle='#ffbb88';
-g.font='bold 24px sans-serif';
-g.fillText(label,20,35);
-const colors=['#ffbb88','#aaaaff','#dd7799','#88bbdd'];
-for(let i=0;i<5;i++){
+scene.add(new T.Points(sg,new T.PointsMaterial({
+color:0xffffff,size:.018
+})));
+
+// LCARS textures
+function lcars(label){
+return texture(1024,512,(g,w,h)=>{
+g.fillStyle='#05070c';
+g.fillRect(0,0,w,h);
+const colors=['#ffb77e','#a4a9ed','#e28fa7','#b7c9ff'];
+g.fillStyle=colors[0];
+g.beginPath();
+g.roundRect(15,15,205,75,22);
+g.fill();
+g.fillStyle='#090b12';
+g.font='bold 28px sans-serif';
+g.fillText('74656',35,62);
+g.fillStyle='#e9b990';
+g.font='bold 36px sans-serif';
+g.fillText(label,245,65);
+g.fillRect(245,78,750,5);
+for(let i=0;i<7;i++){
 g.fillStyle=colors[i%4];
-g.fillRect(20,50+i*38,110,27);
-for(let j=0;j<5;j++){
+g.beginPath();
+g.roundRect(15,105+i*55,190,42,12);
+g.fill();
+g.fillStyle='#101018';
+g.font='bold 18px monospace';
+g.fillText('0'+i+'-'+(271+i*14),45,132+i*55);
+}
+for(let i=0;i<5;i++){
+for(let j=0;j<9;j++){
 g.fillStyle=colors[(i+j)%4];
-g.fillRect(145+j*70,55+i*38,55,10);
-g.fillRect(145+j*70,70+i*38,30,4);
+g.fillRect(245+j*82,115+i*60,65,12);
+g.fillStyle='#d1d6e3';
+g.font='13px monospace';
+g.fillText((i*19+j*7+130).toString(),245+j*82,145+i*60);
 }
 }
-return new T.CanvasTexture(c);
+g.strokeStyle='#8a9dcc';
+g.lineWidth=2;
+g.beginPath();
+for(let x=245;x<990;x+=8){
+const y=430+Math.sin(x*.04)*25+Math.sin(x*.12)*9;
+if(x===245)g.moveTo(x,y);else g.lineTo(x,y);
 }
+g.stroke();
+});
+}
+
 const panels=[];
-function consoleAt(x,z,r,label){
+function consoleAt(x,z,r,label,width=2.1){
 const group=new T.Group();
 group.position.set(x,0,z);
 group.rotation.y=r;
 scene.add(group);
-box(1.8,.85,.75,0,.43,0,dark,group);
-box(2,.14,1.05,0,.93,0,trim,group);
-const p=new T.Mesh(new T.PlaneGeometry(1.8,.85),new T.MeshBasicMaterial({map:panelTexture(label)}));
-p.rotation.x=-Math.PI/2+.24;
-p.position.y=1.04;
+box(width*.7,.73,.65,0,.365,0,dark,group);
+box(width,.17,1.04,0,.84,0,silver,group);
+box(width*.96,.09,.95,0,.94,0,black,group);
+const p=new T.Mesh(new T.PlaneGeometry(width*.88,.83),
+new T.MeshBasicMaterial({map:lcars(label)}));
+p.rotation.x=-Math.PI/2+.18;
+p.position.set(0,1.045,0);
 group.add(p);
 panels.push(p);
+box(width*.8,.055,.035,0,.88,.54,amber,group);
 }
-function chair(x,z){
-box(.76,.18,.75,x,.52,z,blue);
-box(.78,.85,.18,x,.94,z+.33,blue);
-box(.12,.25,.7,x-.43,.72,z,trim);
-box(.12,.25,.7,x+.43,.72,z,trim);
-box(.45,.45,.45,x,.23,z,dark);
+
+// Helm and forward stations
+consoleAt(0,-3.45,0,'CONN / HELM',2.65);
+consoleAt(-3.5,-2.8,-.65,'OPERATIONS');
+consoleAt(3.5,-2.8,.65,'TACTICAL');
+
+// Upholstered command chairs
+function chair(x,z,y=0,scale=1){
+const g=new T.Group();
+g.position.set(x,y,z);
+g.scale.setScalar(scale);
+scene.add(g);
+cyl(.36,.46,.12,0,.06,0,dark,g);
+cyl(.16,.21,.36,0,.27,0,silver,g);
+box(.79,.15,.77,0,.49,0,dark,g);
+box(.74,.16,.71,0,.61,0,leather,g);
+const back=box(.77,.79,.19,0,.98,.35,leather,g);
+back.rotation.x=.09;
+box(.63,.18,.21,0,1.38,.38,leather,g);
+for(const s of [-1,1]){
+box(.13,.31,.15,s*.43,.67,.12,silver,g);
+box(.19,.11,.63,s*.43,.83,.04,leather,g);
 }
-chair(-.72,1);
-chair(.72,1);
+for(let i=0;i<3;i++){
+box(.66,.012,.012,0,.82+i*.17,.246,dark,g);
+}
+}
+
+chair(-.79,1.15,.2,1.05);
+chair(.79,1.15,.2,1.05);
 chair(0,-2.35);
-consoleAt(0,-3.35,0,'HELM');
-consoleAt(-4.7,-1.3,-Math.PI/2,'TACTICAL');
-consoleAt(4.7,-1.3,Math.PI/2,'OPERATIONS');
-consoleAt(-3.6,3.8,-.7,'SCIENCE');
-consoleAt(3.6,3.8,.7,'ENGINEERING');
-consoleAt(0,6,Math.PI,'SYSTEMS');
-for(let i=0;i<8;i++){
-const a=i*Math.PI/4;
-box(2,.06,.22,Math.sin(a)*4,3.35,Math.cos(a)*4,glow).rotation.y=a;
+box(.43,.66,.7,0,.53,1.15,silver);
+box(.4,.05,.63,0,.89,1.15,black);
+
+// Rear and side workstations
+const stations=[
+[-5.8,1.2,-Math.PI/2,'SCIENCE'],
+[5.8,1.2,Math.PI/2,'ENGINEERING'],
+[-4.6,4.3,-2.3,'ENVIRONMENTAL'],
+[4.6,4.3,2.3,'COMMUNICATIONS'],
+[0,6.2,Math.PI,'SHIP SYSTEMS']
+];
+for(const [x,z,r,label] of stations){
+consoleAt(x,z,r,label,2.4);
+const g=new T.Group();
+g.position.set(x,0,z);
+g.rotation.y=r;
+scene.add(g);
+box(2.5,1.25,.15,0,1.85,-.65,silver,g);
+const p=new T.Mesh(new T.PlaneGeometry(2.3,1.08),
+new T.MeshBasicMaterial({map:lcars(label)}));
+p.position.set(0,1.85,-.55);
+g.add(p);
+panels.push(p);
 }
+
+// Turbolift doors
+function door(x,z,r,label){
+const g=new T.Group();
+g.position.set(x,0,z);
+g.rotation.y=r;
+scene.add(g);
+box(1.95,2.65,.25,0,1.325,0,dark,g);
+box(.85,2.25,.12,-.44,1.15,.17,silver,g);
+box(.85,2.25,.12,.44,1.15,.17,silver,g);
+box(.035,2.25,.025,0,1.15,.25,black,g);
+box(.12,2.5,.15,-.98,1.25,.12,trim,g);
+box(.12,2.5,.15,.98,1.25,.12,trim,g);
+box(1.95,.12,.18,0,2.57,.12,glow,g);
+const sign=texture(512,96,(c,w,h)=>{
+c.fillStyle='#161923';c.fillRect(0,0,w,h);
+c.fillStyle='#e5e9ff';
+c.font='bold 34px sans-serif';
+c.textAlign='center';
+c.fillText(label,w/2,62);
+});
+const p=new T.Mesh(new T.PlaneGeometry(1.7,.32),
+new T.MeshBasicMaterial({map:sign}));
+p.position.set(0,2.4,.2);
+g.add(p);
+box(.16,.32,.08,1.12,1.3,.15,amber,g);
+}
+door(-5.3,-4.8,.83,'READY ROOM');
+door(5.3,-4.8,-.83,'TURBOLIFT 01');
+door(-3.1,6.65,2.7,'TURBOLIFT 02');
+door(3.1,6.65,-2.7,'BRIEFING ROOM');
+
 let warp=false;
 document.getElementById('warp').onclick=()=>warp=!warp;
 const ray=new T.Raycaster();
+
 for(let i=0;i<2;i++){
 const c=renderer.xr.getController(i);
 rig.add(c);
-box(.07,.08,.15,0,0,0,blue,c);
+box(.07,.08,.15,0,0,0,dark,c);
 const line=new T.Line(
 new T.BufferGeometry().setFromPoints([
-new T.Vector3(),new T.Vector3(0,0,-3)
-]),
+new T.Vector3(),new T.Vector3(0,0,-3)]),
 new T.LineBasicMaterial({color:0x88ccff}));
 c.add(line);
 c.addEventListener('select',()=>{
 ray.set(c.getWorldPosition(new T.Vector3()),
-new T.Vector3(0,0,-1).applyQuaternion(c.getWorldQuaternion(new T.Quaternion())));
+new T.Vector3(0,0,-1).applyQuaternion(
+c.getWorldQuaternion(new T.Quaternion())));
 const hit=ray.intersectObjects(panels)[0];
 if(hit){
 warp=!warp;
@@ -150,14 +329,15 @@ setTimeout(()=>hit.object.material.color.set(0xffffff),300);
 }
 });
 }
+
 const status=document.getElementById('status');
 const enter=document.getElementById('enter');
 if(!navigator.xr){
-status.textContent='WebXR unavailable in this browser.';
+status.textContent='WebXR unavailable.';
 enter.disabled=true;
 }else{
 const supported=await navigator.xr.isSessionSupported('immersive-vr');
-status.textContent=supported?'VR ready!':'Immersive VR not supported.';
+status.textContent=supported?'VR ready!':'VR unsupported.';
 enter.disabled=!supported;
 }
 enter.onclick=async()=>{
@@ -166,9 +346,7 @@ const session=await navigator.xr.requestSession('immersive-vr',{
 optionalFeatures:['local-floor','bounded-floor']
 });
 await renderer.xr.setSession(session);
-}catch(e){
-status.textContent=e.name+': '+e.message;
-}
+}catch(e){status.textContent=e.name+': '+e.message;}
 };
 renderer.xr.addEventListener('sessionstart',()=>{
 camera.position.set(0,0,0);
@@ -178,6 +356,7 @@ renderer.xr.addEventListener('sessionend',()=>{
 camera.position.set(0,1.65,0);
 document.getElementById('hud').style.display='block';
 });
+
 let last=0,turnReady=true;
 renderer.setAnimationLoop(t=>{
 const dt=Math.min((t-last)/1000,.05);
@@ -193,8 +372,9 @@ const d=new T.Vector3(
 Math.abs(x)>.18?x:0,0,
 Math.abs(y)>.18?y:0
 ).applyAxisAngle(new T.Vector3(0,1,0),rig.rotation.y);
-const next=rig.position.clone().addScaledVector(d,dt*1.7);
-if(Math.hypot(next.x,next.z)<7.3)rig.position.copy(next);
+const next=rig.position.clone().addScaledVector(d,dt*1.6);
+if(Math.hypot(next.x,next.z)<7.1)
+rig.position.copy(next);
 }
 if(s.handedness==='right'){
 if(Math.abs(x)>.65&&turnReady){
